@@ -84,9 +84,10 @@ class DataSnapshot:
 
 
 class DataStore:
-    def __init__(self, fault_file: Path, addresses_file: Path):
+    def __init__(self, fault_file: Path, addresses_file: Path, updater_status_file: Path):
         self.fault_file = fault_file
         self.addresses_file = addresses_file
+        self.updater_status_file = updater_status_file
         self._lock = threading.Lock()
         self._snapshot = DataSnapshot(version="", items=[], stats={"total": 0, "withFault": 0, "withoutFault": 0, "unmapped": 0})
 
@@ -203,6 +204,37 @@ class DataStore:
         except Exception:
             return {"statuses": []}
 
+    def get_health(self) -> dict[str, Any]:
+        status = self._load_updater_status()
+        return {
+            "faultFile": str(self.fault_file),
+            "addressesFile": str(self.addresses_file),
+            "updaterStatusFile": str(self.updater_status_file),
+            "faultFileMtimeNs": self._mtime(self.fault_file),
+            "addressesFileMtimeNs": self._mtime(self.addresses_file),
+            "updater": status,
+        }
+
+    def _load_updater_status(self) -> dict[str, Any]:
+        if not self.updater_status_file.exists():
+            return {
+                "ok": None,
+                "message": "No updater status file yet. Wait for first updater run.",
+            }
+        try:
+            parsed = json.loads(self.updater_status_file.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "ok": False,
+                "message": f"Failed to parse updater status file: {exc}",
+            }
+        return {
+            "ok": False,
+            "message": "Unexpected updater status file shape.",
+        }
+
     @staticmethod
     def _pick_coordinate(
         strict_coords: dict[tuple[str, str, str, str], dict[str, float]],
@@ -313,6 +345,17 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        if self.path == "/api/health":
+            payload = self.store.get_health()
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
         if self.path in ("/", "/index.html"):
             self.path = "/index.html"
 
@@ -327,6 +370,7 @@ def main() -> int:
     store = DataStore(
         fault_file=(root / args.fault_file).resolve(),
         addresses_file=(root / args.addresses_file).resolve(),
+        updater_status_file=(root / "nearby_addresses.faultupdater.status.json").resolve(),
     )
 
     handler_class = DashboardHandler

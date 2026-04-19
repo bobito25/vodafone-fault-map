@@ -1,0 +1,36 @@
+services:
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vodafone-dashboard
+    ports:
+      - "5006:5006"
+    volumes:
+      - ./:/app
+    command: ["python", "dashboard.py", "--host", "0.0.0.0", "--port", "5006"]
+    restart: unless-stopped
+
+  fault-updater:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vodafone-fault-updater
+    volumes:
+      - ./:/app
+    command:
+      [
+        "python",
+        "run_fault_updater.py",
+        "--input",
+        "${FAULT_INPUT_FILE:-nearby_addresses.validated.json}",
+        "--output",
+        "${FAULT_OUTPUT_FILE:-nearby_addresses.faultinfo.json}",
+        "--interval",
+        "${FAULT_UPDATE_INTERVAL:-1800}",
+        "--status-file",
+        "${FAULT_STATUS_FILE:-nearby_addresses.faultupdater.status.json}",
+      ]
+    environment:
+      - VODAFONE_API_KEY=${VODAFONE_API_KEY:-}
+    restart: unless-stopped

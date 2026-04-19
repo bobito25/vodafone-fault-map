@@ -68,7 +68,7 @@ uv sync
 Run the radius search with latitude, longitude, and radius in meters:
 
 ```powershell
-uv run python .\find_addresses_within_radius.py 48.137154 11.576124 1000 --output nearby_addresses.csv
+uv run python .\find_addresses_within_radius.py 43.133154 14.576124 1000 --output nearby_addresses.csv
 ```
 
 The output CSV includes the OSM element id, coordinates, address tags, and the distance from the center point.
